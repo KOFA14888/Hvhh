@@ -1,0 +1,80 @@
+name: Publish Winlator GreenTech APK
+on:
+  push:
+    branches:
+      - 'arena/e35ed382-hvhh'
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Reassemble and verify Winlator-GreenTech.apk
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat release_chunks/Winlator-GreenTech.apk.part-* > Winlator-GreenTech.apk
+          sz="$(stat -c%s Winlator-GreenTech.apk)"
+          echo "Reassembled size: $sz bytes"
+          test "$sz" = "130990070"
+          echo "93ce5d0aa3aad21fd30e67b4e5353d288802910378f4bd84b40c2da0e96239e5  Winlator-GreenTech.apk" | sha256sum -c -
+
+      - name: Publish APK to GitHub Releases
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="winlator-greentech-10.0"
+          notes="$(cat <<'NOTES'
+          **Winlator GreenTech 10.0 (Hotfix)** — подписанный APK с русскими переводами меню, пресетами под слабое железо и встроенным сенсорным профилем «GTA / CRMP».
+
+          ### Файл для установки
+          - **Winlator-GreenTech.apk** — **130 990 070 байт** (~124,92 МиБ).
+          - SHA-256 файла: `93ce5d0aa3aad21fd30e67b4e5353d288802910378f4bd84b40c2da0e96239e5`
+          - Подпись: APK Signature Scheme v2 и v3; сертификат самоподписанный (SHA-256 сертификата: `0659ce10af5931487566a53cb8f50faa5b3e3e8976389344a5b05116045959bf`).
+          - Имя пакета: `com.greentech.winlator` (`versionCode 24`, `versionName 10.0 GreenTech`) — ставится **рядом** с обычным Winlator (`com.winlator`), не перезаписывая его (контейнеры в каждом приложении свои).
+          - Требования: **только ARM64 (`arm64-v8a`)** и **Android 8.0+** (`minSdk 26`, `targetSdk 28`). На 32-битных ARMv7 (в т.ч. старый «Snapdragon 600» 2013 года) не установится!
+
+          ### Что встроено и работает офлайн при первом запуске
+          - Вся системная часть Wine (`rootfs`), шаблон контейнера, `rootfs_patches`, `pulseaudio`.
+          - **Все 9 компонентов Windows** (`direct3d` полный со всеми `d3dx9_24–43` и `d3dcompiler_33–47`, `directmusic`, `directplay`, `directshow`, `directsound`, `vcrun2005`, `vcrun2010`, `wmdecoder`, `xaudio`).
+          - Драйверы и обёртки: **Vortek 1.0** (+ Zink 22.2.5), **Turnip 25.0.0** (+ Zink 22.2.5, только для Qualcomm Adreno), **VirGL 23.1.9**, **DXVK 1.10.3**, `d8vk 1.0`, `VKD3D 2.13`, `cnc-ddraw 6.6`, транслятор **Box64 0.3.4**.
+          - Чтобы уложиться в размер ~125 МиБ, в комплекте **не лежат** 5 лишних для этой сборки версий (`DXVK 0.96`, `DXVK 1.7.2`, `DXVK 2.4.1`, `Turnip 24.1.0`, `Box64 0.3.2`), но списки выбора версий в меню и значения по умолчанию синхронно настроены на встроенные версии — приложение не будет искать отсутствующие архивы.
+          - Пункт главного меню **«GreenTech: Пресеты и гайд»** — создание по нажатию кнопки 3 контейнеров офлайн (`GT Макс FPS (854x480)` Vortek, `GT Баланс (960x544)` Vortek, `GT Adreno Turnip (960x544)` Turnip) с `DXVK version=1.10.3` и `Box64 PERFORMANCE`.
+          - Профиль сенсорного управления **«GTA / CRMP»** (`id=4`, автопоказ при обычном запуске контейнера — отключается в меню «GreenTech: Пресеты и гайд»).
+
+          ### Как установить
+          1. Скачайте файл **Winlator-GreenTech.apk** из списка Assets ниже на телефон ARM64.
+          2. Разрешите в Android установку из неизвестных источников для файлового менеджера/браузера, из которого открываете APK.
+          3. При первом запуске дождитесь окончания «Установки системных файлов Wine» (нужно запасти около ~2 ГБ свободного места во внутренней памяти на контейнеры и ещё несколько ГБ под саму игру).
+          4. Войдите в меню (значок меню/≡ слева сверху) → **«GreenTech: Пресеты и гайд»** → создайте пресет «GT Макс FPS (854x480)» (для Mali/неизвестного GPU — драйвер Vortek; для Snapdragon с Adreno доступен «GT Adreno Turnip»).
+
+          ### Честные ограничения — обязательно прочитать
+          - **Игры GreenTech внутри этого APK НЕТ.** Это не «мобильный клиент», а эмулятор Winlator 10. Официальный клиент GreenTech 3.0 сделан только под ПК (Windows 10/11 x64, DirectX 11, минимум уровня GTX 1050 Ti и 8 ГБ ОЗУ). Установщик игры скачивайте **сами только с официального сайта https://greentech-rp.com/** и запускайте внутри контейнера. Работа конкретной сборки лаунчера под Wine не гарантируется.
+          - **Производительность на слабом железе:** на Mali-G52 (Helio G70 и похожих) и старых слабых Snapdragon FPS может быть **очень низким** (единицы–первые десятки кадров, просадки, фризы и вылеты от нехватки ОЗУ). «60 FPS» никто не обещает. На графике **Mali оставляйте драйвер Vortek** — Turnip на Mali не работает.
+          - **Допуск на серверы omp (GreenTech) не гарантируется:** сервер или официальный лаунчер могут проверять среду запуска и целостность файлов игры. В сборке **нет читов, модов на клиент игры и обходов античита**.
+          - Сборка проверена технически (`apksigner verify`, ресурсы, DEX, побайтовая сверка содержимого всех встроенных архивов по SHA-256), но **вживую с установленной игрой на реальном телефоне не тестировалась**.
+          NOTES
+          )"
+
+          # Strip the common 10-space indent from heredoc lines for clean markdown
+          notes="$(printf '%s\n' "$notes" | sed 's/^          //')"
+          printf '%s\n' "$notes" > release_notes.md
+
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" Winlator-GreenTech.apk --clobber
+          else
+            gh release create "$tag" \
+              --target "$GITHUB_SHA" \
+              --title "Winlator GreenTech 10.0 (Hotfix)" \
+              --notes-file release_notes.md \
+              Winlator-GreenTech.apk
+          fi
