@@ -35,6 +35,7 @@ import com.winlator.MainActivity;
 import com.winlator.container.Container;
 import com.winlator.container.ContainerManager;
 import com.winlator.core.Callback;
+import com.winlator.core.TarCompressorUtils;
 import com.winlator.inputcontrols.ControlsProfile;
 import com.winlator.inputcontrols.InputControlsManager;
 import com.winlator.xenvironment.RootFS;
@@ -48,6 +49,11 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.attribute.FileAttribute;
 import java.util.ArrayList;
 
 /**
@@ -1094,5 +1100,258 @@ public final class GTBridge {
 
     private static int dp(Context ctx, int val) {
         return (int) (val * ctx.getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    // -------------------------------------------------------------------------
+    // RootFS hardcoded path fix (com.winlator -> com.greentech.winlator)
+    //
+    // Author of the GreenTech fork renamed applicationId to com.greentech.winlator,
+    // but box64 (PT_INTERP and RUNPATH), glibc ld-linux-aarch64.so.1, /etc/ld.so.cache,
+    // libc.so.6, lib*.so RUNPATHs, libvulkan, wineserver and ICD JSONs were built with
+    // hardcoded prefix "/data/data/com.winlator/files/rootfs" (36 bytes).
+    //
+    // On a device without package com.winlator installed:
+    //   execve("<rootDir>/usr/local/bin/box64") fails in the kernel with ENOENT because
+    //   PT_INTERP points to non-existent /data/data/com.winlator/.../ld-linux-aarch64.so.1.
+    //   ProcessBuilder.start() throws IOException, ProcessHelper.exec() silently swallows it
+    //   and returns -1 WITHOUT calling terminationCallback. Wine never starts, never maps a
+    //   window, and the non-cancelable PreloaderDialog "Запуск..." stays forever.
+    //
+    // Fix (runs on-device in pure Java before every guest process launch, so it also fixes
+    // already-installed RootFS and files re-extracted from rootfs_patches/drivers/box64):
+    //   1) Ensure a same-length (36 bytes) alias symlink:
+    //      /data/data/com.greentech.winlator/rt -> actual RootFS rootDir
+    //      (cannot create /data/data/com.winlator without root, and cannot expand PT_INTERP's
+    //      fixed-size 63-byte slot to longer paths, so equal-length replacement + alias is exact).
+    //   2) In-place equal-length byte replacement OLD (36) -> NEW (36) in regular files only
+    //      (skipping symlinks via NOFOLLOW checks so we never follow links outside rootDir or loop).
+    //      File length and every offset/NUL terminator stay 100% unchanged (safe for ELF, ld.so.cache, etc.).
+    // -------------------------------------------------------------------------
+
+    private static final String OLD_ROOTFS_PREFIX = "/data/data/com.winlator/files/rootfs"; // 36 chars
+    private static final String NEW_ROOTFS_PREFIX = "/data/data/com.greentech.winlator/rt";  // 36 chars
+
+    /** Hooked at the start of GuestProgramLauncherComponent.execGuestProgram(). Never throws. */
+    public static void prepareGuestRuntime(Context context, File rootDir) {
+        try {
+            if (rootDir == null && context != null) {
+                try {
+                    RootFS r = RootFS.find(context);
+                    if (r != null) rootDir = r.getRootDir();
+                } catch (Throwable ignored) {}
+            }
+            if (rootDir == null || !rootDir.isDirectory()) return;
+
+            // Safety net: extractBox64File() skips extraction when prefs version matches,
+            // even if the binary was wiped from rootDir. Re-extract bundled offline archive if missing.
+            if (context != null) {
+                try {
+                    File box64Bin = new File(rootDir, "usr/local/bin/box64");
+                    if (!box64Bin.isFile() || box64Bin.length() == 0) {
+                        TarCompressorUtils.extract(
+                            TarCompressorUtils.Type.ZSTD, context, "box64/box64-0.3.4.tzst", rootDir);
+                        box64Bin.setExecutable(true, false);
+                        try {
+                            PreferenceManager.getDefaultSharedPreferences(context)
+                                .edit().putString("current_box64_version", "0.3.4").apply();
+                        } catch (Throwable ignored) {}
+                    } else if (!box64Bin.canExecute()) {
+                        box64Bin.setExecutable(true, false);
+                    }
+                } catch (Throwable ignored) {}
+            }
+
+            prepareRootFsLinksAndPaths(rootDir, NEW_ROOTFS_PREFIX, OLD_ROOTFS_PREFIX, NEW_ROOTFS_PREFIX);
+        } catch (Throwable ignored) {}
+    }
+
+    public static void prepareGuestRuntime(Context context) {
+        prepareGuestRuntime(context, null);
+    }
+
+    /** Pure-Java core (only java.io / java.nio.file) — deterministic and unit-testable. */
+    private static void prepareRootFsLinksAndPaths(File rootDir, String linkPath, String oldPrefix, String newPrefix) {
+        try {
+            byte[] oldB = oldPrefix.getBytes(StandardCharsets.US_ASCII);
+            byte[] newB = newPrefix.getBytes(StandardCharsets.US_ASCII);
+            if (oldB.length == 0 || oldB.length != newB.length) return;
+
+            // Main bridge symlink: linkPath -> actual rootDir
+            ensureSymlink(linkPath, rootDir.getAbsolutePath());
+
+            // Expected relative symlinks inside RootFS: lib -> usr/lib and bin -> usr/bin
+            try {
+                File libDir = new File(rootDir, "lib");
+                if (!libDir.isDirectory()) ensureSymlink(libDir.getAbsolutePath(), "usr/lib");
+            } catch (Throwable ignored) {}
+            try {
+                File binDir = new File(rootDir, "bin");
+                if (!binDir.isDirectory()) ensureSymlink(binDir.getAbsolutePath(), "usr/bin");
+            } catch (Throwable ignored) {}
+
+            // Covers all files found with OLD across every asset archive:
+            // rootfs.txz (146 files), box64-0.3.4.tzst (usr/local/bin/box64),
+            // rootfs_patches.tzst (usr/lib/alsa-lib/... inside usr/lib),
+            // vortek-1.0.tzst (usr/lib/libvulkan_vortek.so + usr/share/vulkan/icd.d/vortek_icd.aarch64.json),
+            // turnip-25.0.0.tzst (usr/share/vulkan/icd.d/freedreno_icd.aarch64.json),
+            // virgl-23.1.9.tzst (usr/lib/libGL.so.1.7.0 inside usr/lib).
+            String[] dirs = {
+                "usr/lib", "usr/bin", "usr/local/bin", "usr/share/alsa", "usr/share/vulkan",
+                "etc", "var/db", "opt/wine/bin", "opt/wine/lib/wine/x86_64-unix"
+            };
+            for (String d : dirs) {
+                try {
+                    scanAndPatchDir(new File(rootDir, d), oldB, newB, 0);
+                } catch (Throwable ignored) {}
+            }
+            String[] extraFiles = {
+                "opt/wine/lib/wine/i386-windows/iphlpapi.dll",
+                "opt/wine/lib/wine/x86_64-windows/iphlpapi.dll"
+            };
+            for (String rel : extraFiles) {
+                try {
+                    patchFileIfNeeded(new File(rootDir, rel), oldB, newB);
+                } catch (Throwable ignored) {}
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static boolean isLink(File f) {
+        try {
+            return Files.isSymbolicLink(f.toPath());
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static void ensureSymlink(String linkPath, String targetPath) {
+        try {
+            if (linkPath == null || targetPath == null) return;
+            File lf = new File(linkPath);
+            boolean existsNoFollow = false;
+            try {
+                existsNoFollow = Files.exists(lf.toPath(), LinkOption.NOFOLLOW_LINKS);
+            } catch (Throwable t) {
+                existsNoFollow = isLink(lf) || lf.exists();
+            }
+            if (existsNoFollow) {
+                if (isLink(lf)) {
+                    String cur = null;
+                    try { cur = Files.readSymbolicLink(lf.toPath()).toString(); } catch (Throwable ignored) {}
+                    boolean good = targetPath.equals(cur);
+                    if (!good) {
+                        try { good = lf.getCanonicalPath().equals(new File(targetPath).getCanonicalPath()); }
+                        catch (Throwable ignored) {}
+                    }
+                    if (good) return;
+                    try { lf.delete(); } catch (Throwable ignored) {}
+                } else {
+                    // Never delete a real directory here
+                    if (lf.isDirectory()) return;
+                    try { lf.delete(); } catch (Throwable ignored) {}
+                }
+            }
+            try {
+                android.system.Os.symlink(targetPath, linkPath);
+            } catch (Throwable t) {
+                try {
+                    Files.createSymbolicLink(lf.toPath(), new File(targetPath).toPath(), new FileAttribute[0]);
+                } catch (Throwable ignored) {}
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static void scanAndPatchDir(File dir, byte[] oldB, byte[] newB, int depth) {
+        if (dir == null || depth > 16) return;
+        try {
+            if (isLink(dir) || !dir.isDirectory()) return;
+            File[] children = dir.listFiles();
+            if (children == null) return;
+            for (File f : children) {
+                try {
+                    if (f == null || isLink(f)) continue; // never follow symlinks
+                    if (f.isDirectory()) {
+                        scanAndPatchDir(f, oldB, newB, depth + 1);
+                    } else if (f.isFile()) {
+                        patchFileIfNeeded(f, oldB, newB);
+                    }
+                } catch (Throwable ignored) {}
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static int findNeedle(byte[] data, int from, int toExclusive, byte[] needle) {
+        int limit = toExclusive - needle.length;
+        if (limit < from) return -1;
+        byte first = needle[0];
+        for (int i = from; i <= limit; i++) {
+            if (data[i] == first) {
+                boolean ok = true;
+                for (int k = 1; k < needle.length; k++) {
+                    if (data[i + k] != needle[k]) { ok = false; break; }
+                }
+                if (ok) return i;
+            }
+        }
+        return -1;
+    }
+
+    private static void patchFileIfNeeded(File f, byte[] oldB, byte[] newB) {
+        FileInputStream fis = null;
+        FileOutputStream fos = null;
+        try {
+            if (isLink(f) || !f.isFile()) return;
+            long sizeL = f.length();
+            if (sizeL < oldB.length || sizeL > 64L * 1024L * 1024L) return;
+            int len = (int) sizeL;
+
+            fis = new FileInputStream(f);
+            byte[] data = new byte[len];
+            int off = 0;
+            while (off < len) {
+                int r = fis.read(data, off, len - off);
+                if (r < 0) break;
+                off += r;
+            }
+            try { fis.close(); } catch (Throwable ignored) {}
+            fis = null;
+            if (off != len) return; // never rewrite partially read files
+
+            if (findNeedle(data, 0, data.length, oldB) < 0) return;
+
+            int hits = 0;
+            int i = 0;
+            while (i + oldB.length <= data.length) {
+                if (data[i] == oldB[0]) {
+                    boolean eq = true;
+                    for (int k = 1; k < oldB.length; k++) {
+                        if (data[i + k] != oldB[k]) { eq = false; break; }
+                    }
+                    if (eq) {
+                        System.arraycopy(newB, 0, data, i, newB.length);
+                        hits++;
+                        i += newB.length;
+                        continue;
+                    }
+                }
+                i++;
+            }
+            if (hits == 0) return;
+
+            fos = new FileOutputStream(f, false);
+            fos.write(data, 0, len);
+            fos.close();
+            fos = null;
+
+            try {
+                if (len > 4 && (data[0] & 0xff) == 0x7f && data[1] == 'E' && data[2] == 'L' && data[3] == 'F') {
+                    if (!f.canExecute()) f.setExecutable(true, false);
+                }
+            } catch (Throwable ignored) {}
+        } catch (Throwable ignored) {
+        } finally {
+            if (fis != null) try { fis.close(); } catch (Throwable ignored) {}
+            if (fos != null) try { fos.close(); } catch (Throwable ignored) {}
+        }
     }
 }
