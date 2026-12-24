@@ -1,0 +1,313 @@
+{
+  "id": 4,
+  "name": "GTA / CRMP",
+  "cursorSpeed": 1.0,
+  "disableMouseInput": false,
+  "elements": [
+    {
+      "type": "TRACKPAD",
+      "shape": "ROUND_RECT",
+      "bindings": [
+        "MOUSE_MOVE_UP",
+        "MOUSE_MOVE_RIGHT",
+        "MOUSE_MOVE_DOWN",
+        "MOUSE_MOVE_LEFT"
+      ],
+      "scale": 1.6,
+      "x": 0.5,
+      "y": 0.46,
+      "toggleSwitch": false,
+      "text": "",
+      "iconId": 0
+    },
+    {
+      "type": "D_PAD",
+      "shape": "CIRCLE",
+      "bindings": [
+        "KEY_W",
+        "KEY_D",
+        "KEY_S",
+        "KEY_A"
+      ],
+      "scale": 1.1,
+      "x": 0.135,
+      "y": 0.72,
+      "toggleSwitch": false,
+      "text": "",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "ROUND_RECT",
+      "bindings": [
+        "KEY_W",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.15,
+      "x": 0.3,
+      "y": 0.8,
+      "toggleSwitch": false,
+      "text": "ГАЗ",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "ROUND_RECT",
+      "bindings": [
+        "KEY_S",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.15,
+      "x": 0.3,
+      "y": 0.62,
+      "toggleSwitch": false,
+      "text": "ТОРМ",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "KEY_Q",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.95,
+      "x": 0.04,
+      "y": 0.4,
+      "toggleSwitch": false,
+      "text": "Q",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "KEY_E",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.95,
+      "x": 0.14,
+      "y": 0.4,
+      "toggleSwitch": false,
+      "text": "E",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "RECT",
+      "bindings": [
+        "KEY_ESC",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.85,
+      "x": 0.04,
+      "y": 0.085,
+      "toggleSwitch": false,
+      "text": "ESC",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "RECT",
+      "bindings": [
+        "KEY_TAB",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.85,
+      "x": 0.13,
+      "y": 0.085,
+      "toggleSwitch": false,
+      "text": "TAB",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "RECT",
+      "bindings": [
+        "KEY_SLASH",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.85,
+      "x": 0.225,
+      "y": 0.085,
+      "toggleSwitch": false,
+      "text": "/",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "RECT",
+      "bindings": [
+        "MOUSE_SCROLL_UP",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.85,
+      "x": 0.34,
+      "y": 0.085,
+      "toggleSwitch": false,
+      "text": "ОРУЖ+",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "RECT",
+      "bindings": [
+        "MOUSE_SCROLL_DOWN",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.85,
+      "x": 0.44,
+      "y": 0.085,
+      "toggleSwitch": false,
+      "text": "ОРУЖ-",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "RECT",
+      "bindings": [
+        "KEY_V",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.85,
+      "x": 0.54,
+      "y": 0.085,
+      "toggleSwitch": false,
+      "text": "КАМ",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "ROUND_RECT",
+      "bindings": [
+        "KEY_T",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.95,
+      "x": 0.46,
+      "y": 0.89,
+      "toggleSwitch": false,
+      "text": "ЧАТ",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "ROUND_RECT",
+      "bindings": [
+        "KEY_ENTER",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 0.95,
+      "x": 0.58,
+      "y": 0.89,
+      "toggleSwitch": false,
+      "text": "ВВОД",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "MOUSE_LEFT_BUTTON",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.4,
+      "x": 0.91,
+      "y": 0.71,
+      "toggleSwitch": false,
+      "text": "ОГОНЬ",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "MOUSE_RIGHT_BUTTON",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.1,
+      "x": 0.81,
+      "y": 0.8,
+      "toggleSwitch": false,
+      "text": "ПРИЦЕЛ",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "KEY_SPACE",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.15,
+      "x": 0.91,
+      "y": 0.49,
+      "toggleSwitch": false,
+      "text": "ПРЫЖОК",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "KEY_SHIFT_L",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.1,
+      "x": 0.78,
+      "y": 0.52,
+      "toggleSwitch": false,
+      "text": "БЕГ",
+      "iconId": 0
+    },
+    {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+        "KEY_F",
+        "NONE",
+        "NONE",
+        "NONE"
+      ],
+      "scale": 1.1,
+      "x": 0.68,
+      "y": 0.8,
+      "toggleSwitch": false,
+      "text": "МАШИНА",
+      "iconId": 0
+    }
+  ],
+  "controllers": []
+}
