@@ -364,6 +364,41 @@ write_smali(gpl_rel, gpl)
 print("OK GuestProgramLauncherComponent: RootFS hardcoded prefix fix hook inserted before guest exec.")
 
 
+# 3j. Fix WineUtils.updateWineprefix WINEPREFIX: must point inside RootFS (rootDir + "/home/xuser/.wine"),
+#     not the bare Android-root-relative path "/home/xuser/.wine" (which makes `wine wineboot -u` fail with
+#     ENOENT -> exit_group(1), and lambda$onCreate$1 then calls finish(), kicking the user out on first entry).
+wu_rel = "com/winlator/core/WineUtils.smali"
+wu = read_smali(wu_rel)
+s, e, blk = get_method_block(
+    wu,
+    ".method public static updateWineprefix(Landroid/content/Context;Lcom/winlator/core/Callback;)V",
+)
+assert 'const-string v5, "/home/xuser/.wine"' in blk, "Expected bare WINEPREFIX literal in updateWineprefix"
+old_wp = (
+    '    const-string v5, "/home/xuser/.wine"\n\n'
+    '    invoke-virtual {v3, v4, v5}, Lcom/winlator/core/EnvVars;->put(Ljava/lang/String;Ljava/lang/Object;)Lcom/winlator/core/EnvVars;'
+)
+new_wp = (
+    '    new-instance v5, Ljava/lang/StringBuilder;\n\n'
+    '    invoke-direct {v5}, Ljava/lang/StringBuilder;-><init>()V\n\n'
+    '    invoke-virtual {v1}, Ljava/io/File;->getPath()Ljava/lang/String;\n\n'
+    '    move-result-object v6\n\n'
+    '    invoke-virtual {v5, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;\n\n'
+    '    const-string v6, "/home/xuser/.wine"\n\n'
+    '    invoke-virtual {v5, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;\n\n'
+    '    invoke-virtual {v5}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;\n\n'
+    '    move-result-object v5\n\n'
+    '    invoke-virtual {v3, v4, v5}, Lcom/winlator/core/EnvVars;->put(Ljava/lang/String;Ljava/lang/Object;)Lcom/winlator/core/EnvVars;'
+)
+assert blk.count(old_wp) == 1, "Expected exact WINEPREFIX put block in updateWineprefix"
+blk2 = blk.replace(old_wp, new_wp, 1)
+assert '.registers 9' in blk2, "updateWineprefix register frame changed unexpectedly"
+assert blk2.count('move-result-object v1') == 1, "updateWineprefix rootDir assignment changed unexpectedly"
+wu = wu[:s] + blk2 + wu[e:]
+write_smali(wu_rel, wu)
+print("OK WineUtils.updateWineprefix WINEPREFIX fixed to <rootDir>/home/xuser/.wine.")
+
+
 # ---------------------------------------------------------------------------
 # 4. Assemble classes.dex with smali
 # ---------------------------------------------------------------------------
